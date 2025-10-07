@@ -15,11 +15,11 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/ptr"
-	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
 	capiutil "sigs.k8s.io/cluster-api/util"
 	"sigs.k8s.io/cluster-api/util/annotations"
-	"sigs.k8s.io/cluster-api/util/conditions"
-	"sigs.k8s.io/cluster-api/util/patch"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/conditions"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/patch"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -117,20 +117,29 @@ func (r *K8sInstallerConfigReconciler) Reconcile(ctx context.Context, req ctrl.R
 	logger = logger.WithValues("byoMachine", byoMachine.Name, "namespace", byoMachine.Namespace)
 	logger.Info("byoMachine found")
 
-	// Fetch the Cluster
-	cluster, err := capiutil.GetClusterFromMetadata(ctx, r.Client, byoMachine.ObjectMeta)
+	// Fetch the Cluster (v1beta2)
+	clusterV2, err := capiutil.GetClusterFromMetadata(ctx, r.Client, byoMachine.ObjectMeta)
 	if err != nil {
 		logger.Error(err, "ByoMachine owner Machine is missing cluster label or cluster does not exist")
 		return ctrl.Result{}, err
 	}
-	logger = logger.WithValues("cluster", cluster.Name)
-	scope.Cluster = cluster
-	scope.Logger = logger
 
-	if annotations.IsPaused(cluster, config) {
+	logger = logger.WithValues("cluster", clusterV2.Name)
+
+	if annotations.IsPaused(clusterV2, config) {
 		logger.Info("Reconciliation is paused for this object")
 		return ctrl.Result{}, nil
 	}
+
+	// Convert Cluster from v1beta2 to v1beta1 (important-comment)
+	cluster := &clusterv1.Cluster{}
+	if err := clusterv1.Convert_v1beta2_Cluster_To_v1beta1_Cluster(clusterV2, cluster, nil); err != nil {
+		logger.Error(err, "failed to convert Cluster from v1beta2 to v1beta1")
+		return ctrl.Result{}, fmt.Errorf("failed to convert Cluster from v1beta2 to v1beta1: %w", err)
+	}
+
+	scope.Cluster = cluster
+	scope.Logger = logger
 
 	switch {
 	// waiting for ByoMachine to updating it's ByoHostReady condition to false for reason InstallationSecretNotAvailableReason

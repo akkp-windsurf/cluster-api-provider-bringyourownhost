@@ -23,16 +23,15 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/client-go/tools/record"
-	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
+	clusterv2 "sigs.k8s.io/cluster-api/api/core/v1beta2"
+	"sigs.k8s.io/cluster-api/controllers/clustercache"
 	"sigs.k8s.io/cluster-api/controllers/external"
-	"sigs.k8s.io/cluster-api/controllers/remote"
 	"sigs.k8s.io/cluster-api/util"
 	"sigs.k8s.io/cluster-api/util/annotations"
-	"sigs.k8s.io/cluster-api/util/conditions"
-	"sigs.k8s.io/cluster-api/util/patch"
-	"sigs.k8s.io/cluster-api/util/predicates"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/conditions"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/patch"
 	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -54,9 +53,9 @@ const (
 // ByoMachineReconciler reconciles a ByoMachine object
 type ByoMachineReconciler struct {
 	client.Client
-	Scheme   *runtime.Scheme
-	Tracker  *remote.ClusterCacheTracker
-	Recorder record.EventRecorder
+	Scheme       *runtime.Scheme
+	ClusterCache clustercache.ClusterCache
+	Recorder     record.EventRecorder
 }
 
 // +kubebuilder:rbac:groups=infrastructure.cluster.x-k8s.io,resources=byomachines,verbs=get;list;watch;create;update;patch;delete
@@ -96,35 +95,56 @@ func (r *ByoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		return ctrl.Result{}, err
 	}
 
-	// Fetch the Machine
-	machine, err := util.GetOwnerMachine(ctx, r.Client, byoMachine.ObjectMeta)
+	// Fetch the Machine (v1beta2)
+	machineV2, err := util.GetOwnerMachine(ctx, r.Client, byoMachine.ObjectMeta)
 	if err != nil {
 		logger.Error(err, "failed to get Owner Machine")
 		return ctrl.Result{}, err
 	}
 
-	if machine == nil {
+	if machineV2 == nil {
 		logger.Info("Waiting for Machine Controller to set OwnerRef on ByoMachine")
 		return ctrl.Result{}, nil
 	}
 
-	// Fetch the Cluster
-	cluster, err := util.GetClusterFromMetadata(ctx, r.Client, byoMachine.ObjectMeta)
+	// Convert Machine from v1beta2 to v1beta1
+	machine := &clusterv1.Machine{}
+	if err := clusterv1.Convert_v1beta2_Machine_To_v1beta1_Machine(machineV2, machine, nil); err != nil {
+		logger.Error(err, "failed to convert Machine from v1beta2 to v1beta1")
+		return ctrl.Result{}, fmt.Errorf("failed to convert Machine from v1beta2 to v1beta1: %w", err)
+	}
+
+	// Fetch the Cluster (v1beta2)
+	clusterV2, err := util.GetClusterFromMetadata(ctx, r.Client, byoMachine.ObjectMeta)
 	if err != nil {
 		logger.Error(err, "ByoMachine owner Machine is missing cluster label or cluster does not exist")
 		return ctrl.Result{}, err
 	}
 
-	if cluster == nil {
+	if clusterV2 == nil {
 		logger.Info(fmt.Sprintf("Please associate this machine with a cluster using the label %s: <name of cluster>", clusterv1.ClusterNameLabel))
 		return ctrl.Result{}, nil
 	}
-	logger = logger.WithValues("cluster", cluster.Name)
+
+	logger = logger.WithValues("cluster", clusterV2.Name)
+
+	// Check if paused before conversion
+	if annotations.IsPaused(clusterV2, byoMachine) {
+		logger.Info("byoMachine or linked Cluster is marked as paused. Won't reconcile")
+		return ctrl.Result{}, nil
+	}
+
+	// Convert Cluster from v1beta2 to v1beta1 (important-comment)
+	cluster := &clusterv1.Cluster{}
+	if err := clusterv1.Convert_v1beta2_Cluster_To_v1beta1_Cluster(clusterV2, cluster, nil); err != nil {
+		logger.Error(err, "failed to convert Cluster from v1beta2 to v1beta1")
+		return ctrl.Result{}, fmt.Errorf("failed to convert Cluster from v1beta2 to v1beta1: %w", err)
+	}
 
 	byoCluster := &infrastructurev1beta1.ByoCluster{}
 	infraClusterName := client.ObjectKey{
 		Namespace: byoMachine.Namespace,
-		Name:      cluster.Spec.InfrastructureRef.Name,
+		Name:      clusterV2.Spec.InfrastructureRef.Name,
 	}
 
 	if err = r.Client.Get(ctx, infraClusterName, byoCluster); err != nil {
@@ -160,18 +180,6 @@ func (r *ByoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	})
 	if err != nil {
 		return ctrl.Result{}, err
-	}
-
-	// Return early if the object or Cluster is paused
-	if annotations.IsPaused(cluster, byoMachine) {
-		logger.Info("byoMachine or linked Cluster is marked as paused. Won't reconcile")
-		if machineScope.ByoHost != nil {
-			if err = r.setPausedConditionForByoHost(ctx, machineScope, true); err != nil {
-				logger.Error(err, "cannot set paused annotation for byohost")
-			}
-		}
-		conditions.MarkFalse(byoMachine, infrastructurev1beta1.BYOHostReady, infrastructurev1beta1.ClusterOrResourcePausedReason, clusterv1.ConditionSeverityInfo, "")
-		return ctrl.Result{}, nil
 	}
 
 	// Handle deleted machines
@@ -331,12 +339,11 @@ func (r *ByoMachineReconciler) SetupWithManager(c context.Context, mgr ctrl.Mana
 			handler.EnqueueRequestsFromMapFunc(ByoHostToByoMachineMapFunc(controlledTypeGVK)),
 		).
 		// Watch the CAPI resource that owns this infrastructure resource
-		Watches(&clusterv1.Machine{},
+		Watches(&clusterv2.Machine{},
 			handler.EnqueueRequestsFromMapFunc(util.MachineToInfrastructureMapFunc(controlledTypeGVK)),
 		).
-		Watches(&clusterv1.Cluster{},
+		Watches(&clusterv2.Cluster{},
 			handler.EnqueueRequestsFromMapFunc(ClusterToByoMachines),
-			builder.WithPredicates(predicates.ClusterUnpausedAndInfrastructureReady(mgr.GetScheme(), ctrl.LoggerFrom(c))),
 		).
 		Named("infrastructure-byomachine").
 		Complete(r)
@@ -415,7 +422,7 @@ func (r *ByoMachineReconciler) getRemoteClient(ctx context.Context, byoMachine *
 	if err != nil {
 		return nil, err
 	}
-	remoteClient, err := r.Tracker.GetClient(ctx, util.ObjectKey(cluster))
+	remoteClient, err := r.ClusterCache.GetClient(ctx, util.ObjectKey(cluster))
 	if err != nil {
 		return nil, err
 	}

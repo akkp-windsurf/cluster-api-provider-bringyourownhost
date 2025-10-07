@@ -58,6 +58,23 @@ linters:
     - revive
     - wsl
   settings:
+    depguard:
+      rules:
+        main:
+          allow:
+            - $gostd
+            - github.com/cohesity
+            - sigs.k8s.io/cluster-api
+            - sigs.k8s.io/controller-runtime
+            - k8s.io
+            - github.com/go-logr
+            - github.com/onsi
+            - github.com/google
+            - github.com/pkg
+    staticcheck:
+      checks:
+        - all
+        - "-SA1019"
     dupl:
       threshold: 100
     funlen:
@@ -151,3 +168,7 @@ formatters:
       - examples$
 issues:
   new: true
+  exclude-rules:
+    - linters:
+        - staticcheck
+      text: "SA1019"
