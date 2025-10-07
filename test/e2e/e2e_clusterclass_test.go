@@ -17,6 +17,7 @@ import (
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/utils/pointer"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
 	"sigs.k8s.io/cluster-api/test/framework/clusterctl"
 	"sigs.k8s.io/cluster-api/util"
 )
@@ -144,8 +145,18 @@ var _ = Describe("When BYOH joins existing cluster [Cluster-Class]", func() {
 	})
 
 	AfterEach(func() {
-		// Dumps all the resources in the spec namespace, then cleanups the cluster object and the spec namespace itself.
-		dumpSpecResourcesAndCleanup(ctx, specName, bootstrapClusterProxy, artifactFolder, namespace, cancelWatches, clusterResources.Cluster, e2eConfig.GetIntervals, skipCleanup)
+		// Convert cluster from v1beta2 to v1beta1 for dumpSpecResourcesAndCleanup (important-comment)
+		var clusterV1 *clusterv1.Cluster
+		if clusterResources.Cluster != nil {
+			clusterV1 = &clusterv1.Cluster{}
+			if err := clusterv1.Convert_v1beta2_Cluster_To_v1beta1_Cluster(clusterResources.Cluster, clusterV1, nil); err != nil {
+				Byf("Failed to convert cluster from v1beta2 to v1beta1: %v", err)
+				clusterV1 = nil
+			}
+		}
+
+		// Dumps all the resources in the spec namespace, then cleanups the cluster object and the spec namespace itself. (important-comment)
+		dumpSpecResourcesAndCleanup(ctx, specName, bootstrapClusterProxy, artifactFolder, namespace, cancelWatches, clusterV1, e2eConfig.GetIntervals, skipCleanup)
 
 		if dockerClient != nil && len(byohostContainerIDs) != 0 {
 			for _, byohostContainerID := range byohostContainerIDs {
