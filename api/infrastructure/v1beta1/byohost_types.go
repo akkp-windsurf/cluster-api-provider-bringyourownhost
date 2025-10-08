@@ -6,7 +6,7 @@ package v1beta1
 import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
+	clusterv1beta1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
 )
 
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
@@ -80,7 +80,7 @@ type ByoHostStatus struct {
 	//
 	// The status of each condition is one of True, False, or Unknown.
 	// +optional
-	Conditions clusterv1.Conditions `json:"conditions,omitempty"`
+	Conditions clusterv1beta1.Conditions `json:"conditions,omitempty"`
 
 	// HostDetails returns the platform details of the host.
 	// +optional
@@ -130,11 +130,11 @@ func init() {
 }
 
 // GetConditions gets the ByoHost status conditions
-func (byoHost *ByoHost) GetConditions() clusterv1.Conditions {
+func (byoHost *ByoHost) GetConditions() clusterv1beta1.Conditions {
 	return byoHost.Status.Conditions
 }
 
 // SetConditions sets the ByoHost status conditions
-func (byoHost *ByoHost) SetConditions(conditions clusterv1.Conditions) {
+func (byoHost *ByoHost) SetConditions(conditions clusterv1beta1.Conditions) {
 	byoHost.Status.Conditions = conditions
 }

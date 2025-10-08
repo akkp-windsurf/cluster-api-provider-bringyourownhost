@@ -16,11 +16,12 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/utils/pointer"
-	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
+	clusterv1beta1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util"
 	"sigs.k8s.io/cluster-api/util/annotations"
-	"sigs.k8s.io/cluster-api/util/conditions"
-	"sigs.k8s.io/cluster-api/util/patch"
+	conditions "sigs.k8s.io/cluster-api/util/deprecated/v1beta1/conditions"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/patch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -204,7 +205,7 @@ var _ = Describe("K8sInstallerConfig Controller", func() {
 				OSName:       "linux",
 				OSImage:      "Ubuntu 24.04.1 LTS",
 			}
-			conditions.Set(byoMachine, &clusterv1.Condition{
+			conditions.Set(byoMachine, &clusterv1beta1.Condition{
 				Type:   infrastructurev1beta1.BYOHostReady,
 				Reason: infrastructurev1beta1.InstallationSecretNotAvailableReason,
 			})
