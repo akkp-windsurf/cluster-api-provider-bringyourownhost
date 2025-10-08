@@ -5,7 +5,8 @@ package v1beta1
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
+	clusterv1beta1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 )
 
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
@@ -53,10 +54,10 @@ type ByoClusterStatus struct {
 	//
 	// The status of each condition is one of True, False, or Unknown.
 	// +optional
-	Conditions clusterv1.Conditions `json:"conditions,omitempty"`
+	Conditions clusterv1beta1.Conditions `json:"conditions,omitempty"`
 
 	// FailureDomains is a list of failure domain objects synced from the infrastructure provider.
-	FailureDomains clusterv1.FailureDomains `json:"failureDomains,omitempty"`
+	FailureDomains []clusterv1.FailureDomain `json:"failureDomains,omitempty"`
 }
 
 // APIEndpoint represents a reachable Kubernetes API endpoint.
@@ -90,12 +91,12 @@ type ByoCluster struct {
 }
 
 // GetConditions gets the condition for the ByoCluster status
-func (byoCluster *ByoCluster) GetConditions() clusterv1.Conditions {
+func (byoCluster *ByoCluster) GetConditions() clusterv1beta1.Conditions {
 	return byoCluster.Status.Conditions
 }
 
 // SetConditions sets the conditions for the ByoCluster status
-func (byoCluster *ByoCluster) SetConditions(conditions clusterv1.Conditions) {
+func (byoCluster *ByoCluster) SetConditions(conditions clusterv1beta1.Conditions) {
 	byoCluster.Status.Conditions = conditions
 }
 

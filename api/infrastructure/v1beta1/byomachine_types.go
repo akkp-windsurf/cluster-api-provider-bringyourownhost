@@ -6,7 +6,7 @@ package v1beta1
 import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
+	clusterv1beta1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
 )
 
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
@@ -82,7 +82,7 @@ type ByoMachineStatus struct {
 	//
 	// The status of each condition is one of True, False, or Unknown.
 	// +optional
-	Conditions clusterv1.Conditions `json:"conditions,omitempty"`
+	Conditions clusterv1beta1.Conditions `json:"conditions,omitempty"`
 }
 
 // +kubebuilder:object:root=true
@@ -120,11 +120,11 @@ func init() {
 }
 
 // GetConditions returns the conditions of ByoMachine status
-func (byoMachine *ByoMachine) GetConditions() clusterv1.Conditions {
+func (byoMachine *ByoMachine) GetConditions() clusterv1beta1.Conditions {
 	return byoMachine.Status.Conditions
 }
 
 // SetConditions sets the conditions of ByoMachine status
-func (byoMachine *ByoMachine) SetConditions(conditions clusterv1.Conditions) {
+func (byoMachine *ByoMachine) SetConditions(conditions clusterv1beta1.Conditions) {
 	byoMachine.Status.Conditions = conditions
 }
